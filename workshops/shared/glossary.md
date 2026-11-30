@@ -48,3 +48,7 @@
 | `/azure-policy-advisor` | Assesses templates against compliance frameworks and recommends policies. |
 | `/azure-resource-visualizer` | Generates Mermaid architecture diagrams from deployed resource groups. |
 | `/git-ape-onboarding` | Guided setup of OIDC, RBAC, GitHub environments, and secrets. |
+| `/azure-resource-availability` | Validates VM SKU restrictions, runtime/Kubernetes versions, API versions, quota, and provider registration in the target region before generation or deployment. |
+| `/azure-stack-deploy` | Deploys a prepared deployment artifact as a subscription-scoped Azure Deployment Stack and writes `state.json`; matches the CI deploy workflow. |
+| `/azure-stack-destroy` | Tears down a deployment by ID from `state.json`: deletes the stack and purges soft-deleted Key Vault / Cognitive Services; matches the CI destroy workflow. |
+| `/git-ape-skills` | Searches core and community skills and packs, and installs them only on explicit request. |
