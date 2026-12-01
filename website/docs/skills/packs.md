@@ -13,6 +13,17 @@ Packs list independent community skills in `.github/skill-packs/<name>/pack.json
 They do not activate skills, introduce dependencies, or group the client UI.
 Search with `/git-ape-skills search <query>`; pack names, descriptions, authors, and member names are searchable.
 
+## agent-building
+
+CAF-aligned agent building and publishing guidance with the agent-builder orchestrator and its WIQD dependency for Microsoft 365 Copilot plugins.
+
+**Author:** dawright22
+
+| Member | Source |
+|--------|--------|
+| [agent-builder](./community/agent-builder) | `.github/community-skills/agent-builder/` |
+| [wiqd](./community/wiqd) | `.github/community-skills/wiqd/` |
+
 ## aws-skills
 
 AWS service guidance for compute, storage, networking, identity, messaging, monitoring, security, and cost estimation.

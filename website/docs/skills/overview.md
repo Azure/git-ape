@@ -56,6 +56,7 @@ Skills reviewed through PRs under `.github/community-skills/`. Not bundled with 
 
 | Skill | Description | Author | Maturity | Invocable after install |
 |-------|-------------|--------|----------|:---------:|
+| [Agent Builder](./community/agent-builder) | Build and prepare AI agents for Microsoft 365 Copilot or Microsoft Marketplace using CAF adoption decisions, WIQD for supported plugins, and Agent Framework with Agents SDK/Toolkit for custom engines. USE FOR: agent building, tool selection, evaluation, Copilot sharing, tenant publication, marketplace readiness. DO NOT USE FOR: automatic public-store submission, certification, or production Azure deployment. | dawright22 | experimental | ✅ |
 | [Aws Api Gateway](./community/aws-api-gateway) | AWS API Gateway for REST and HTTP API management. Use when creating APIs, configuring integrations, setting up authorization, managing stages, implementing rate limiting, or troubleshooting API issues. | dawright22 | experimental | ✅ |
 | [Aws Bedrock](./community/aws-bedrock) | AWS Bedrock foundation models for generative AI. Use when invoking foundation models, building AI applications, creating embeddings, configuring model access, or implementing RAG patterns. | dawright22 | experimental | ✅ |
 | [Aws Cloudformation](./community/aws-cloudformation) | AWS CloudFormation infrastructure as code for stack management. Use when writing templates, deploying stacks, managing drift, troubleshooting deployments, or organizing infrastructure with nested stacks. | dawright22 | experimental | ✅ |

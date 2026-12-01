@@ -3,6 +3,20 @@
   "schemaVersion": 1,
   "skills": [
     {
+      "name": "agent-builder",
+      "tier": "community",
+      "description": "Build and prepare AI agents for Microsoft 365 Copilot or Microsoft Marketplace using CAF adoption decisions, WIQD for supported plugins, and Agent Framework with Agents SDK/Toolkit for custom engines. USE FOR: agent building, tool selection, evaluation, Copilot sharing, tenant publication, marketplace readiness. DO NOT USE FOR: automatic public-store submission, certification, or production Azure deployment.",
+      "path": ".github/community-skills/agent-builder",
+      "docsUrl": "https://azure.github.io/git-ape/docs/skills/community/agent-builder",
+      "userInvocable": true,
+      "bundled": false,
+      "author": "dawright22",
+      "license": "MIT",
+      "version": "0.1.0",
+      "maturity": "experimental",
+      "source": null
+    },
+    {
       "name": "aws-api-gateway",
       "tier": "community",
       "description": "AWS API Gateway for REST and HTTP API management. Use when creating APIs, configuring integrations, setting up authorization, managing stages, implementing rate limiting, or troubleshooting API issues.",
@@ -732,6 +746,15 @@
     }
   ],
   "packs": [
+    {
+      "name": "agent-building",
+      "description": "CAF-aligned agent building and publishing guidance with the agent-builder orchestrator and its WIQD dependency for Microsoft 365 Copilot plugins.",
+      "author": "dawright22",
+      "skills": [
+        "agent-builder",
+        "wiqd"
+      ]
+    },
     {
       "name": "aws-skills",
       "description": "AWS service guidance for compute, storage, networking, identity, messaging, monitoring, security, and cost estimation.",
