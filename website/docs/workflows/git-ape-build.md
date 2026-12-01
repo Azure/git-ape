@@ -60,10 +60,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
 
@@ -73,8 +73,8 @@ jobs:
       - name: Assemble extension payload
         run: |
           set -euo pipefail
+          node -e 'const fs = require("fs"); if (fs.statSync("extension/marketplace-icon.png").size > 1024 * 1024) { console.error("Extension icon exceeds the Marketplace limit of 1 MB"); process.exit(1); }'
           cp LICENSE extension/
-          cp APE.png extension/
           cp -r .github extension/.github
           cp extension/package.template.json extension/package.json
 
@@ -87,7 +87,7 @@ jobs:
           ls -lh ./*.vsix
 
       - name: Upload VSIX artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: git-ape-vsix
           path: extension/*.vsix
