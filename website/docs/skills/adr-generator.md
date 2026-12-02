@@ -126,9 +126,12 @@ To regenerate the index from all existing ADRs:
 
 The ADR generation is integrated into:
 
-1. **`git-ape-deploy.exampleyml`** — After successful deployment, generates an ADR and commits it alongside `state.json`
-2. **`git-ape-destroy.exampleyml`** — Amends the ADR when a deployment is destroyed
+1. **`git-ape-deploy.yml`** — The onboarding template generates an ADR after successful deployment and commits it alongside `state.json`
+2. **`git-ape-destroy.yml`** — The onboarding template amends the ADR when a deployment is destroyed
 3. **`metadata.json`** — Contains `adrFile` and `adrNumber` fields linking to the ADR
+
+The onboarding scaffold also installs `.github/scripts/adr-manager.sh`, which
+the workflow templates use to maintain the ADR files and index.
 
 ## Metadata Integration
 

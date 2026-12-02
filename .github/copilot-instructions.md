@@ -152,13 +152,15 @@ Always include these tags on all resources:
 
 ## Deployment Workflow
 
-### Interactive Mode (VS Code)
+### Interactive Mode (VS Code / local CLI)
 
 1. **Requirements Gathering:** Collect all necessary parameters before generating templates
 2. **Template Validation:** Always validate ARM templates before deployment
 3. **User Confirmation:** Echo deployment intent and wait for explicit approval
-4. **Deployment Execution:** Monitor progress and capture deployment logs
-5. **Integration Testing:** Run health checks on deployed resources
+4. **Deployment Execution:** Invoke the **[`azure-stack-deploy`](.github/skills/azure-stack-deploy/SKILL.md) skill**, which deploys as a subscription-scoped Azure Deployment Stack (`az stack sub create --action-on-unmanage deleteAll`). This is the same primitive used by the CI workflows so local and pipeline deployments produce identical state. The skill captures the stack ID, managed resources, soft-deletable resources, and resource groups into `state.json` (schemaVersion 1.0). It falls back to `az deployment sub create` only if Deployment Stacks are unavailable in the target subscription/region. Both bash (`scripts/deploy-stack.sh`) and PowerShell (`scripts/deploy-stack.ps1`) implementations are provided.
+5. **State Persistence:** The deploy skill writes `state.json` and updates `metadata.json` with `deployMethod` (`stack` or `subscription`) and `resourceGroups[]`. Schema reference: [website/docs/deployment/state.md](website/docs/deployment/state.md).
+6. **Integration Testing:** Run health checks on deployed resources
+7. **Destroy:** Invoke the **[`azure-stack-destroy`](.github/skills/azure-stack-destroy/SKILL.md) skill** (or `@git-ape destroy deployment {deployment-id}`). The skill mirrors the CI workflow exactly: `az stack sub delete --action-on-unmanage deleteAll --bypass-stack-out-of-sync-error true` (single command, idempotent across resource groups and subscription scope), purges any soft-deletable resources that are not purge-protected (Key Vault, Cognitive Services, etc.), then cleans the subscription deployment history entry to stay under the 800/scope limit. Both bash (`scripts/destroy-stack.sh`) and PowerShell (`scripts/destroy-stack.ps1`) implementations are provided.
 
 ### Pipeline Mode (GitHub Actions)
 
@@ -171,7 +173,7 @@ Git-Ape provides three GitHub Actions workflows under `.github/workflows/`:
 **What it does:**
 1. Detects which deployment directories changed in the PR
 2. Logs into Azure via OIDC
-3. Validates each ARM template (`az deployment sub validate`)
+3. Validates each ARM template (`az stack sub validate`)
 4. Runs what-if analysis (`az deployment sub what-if`)
 5. Reads the architecture diagram from the deployment directory
 6. Posts a detailed plan as a **PR comment** (validation result + what-if + architecture)
@@ -181,27 +183,32 @@ Git-Ape provides three GitHub Actions workflows under `.github/workflows/`:
 - Validation status (pass/fail with errors)
 - Architecture diagram (from `architecture.md`)
 - What-if analysis (resources to create/modify/delete)
-- Next steps (approve + merge to deploy, or `/deploy` to deploy early)
+- Next steps (approve + merge to deploy)
 
 #### `git-ape-deploy.yml` — Execute Deployment
 
 **Triggers:**
 - Push to `main` with deployment file changes (PR merge)
-- `/deploy` comment on an **approved** PR
 
 **What it does:**
 1. Detects deployment directories to execute
 2. Logs into Azure via OIDC
-3. Validates the template one more time
-4. Runs `az deployment sub create` to deploy
-5. Runs integration tests (lists deployed resources, tests HTTP endpoints)
-6. Commits `state.json` with deployment result back to the repo
-7. Posts deployment result as a PR comment (on `/deploy` trigger)
+3. Validates the template one more time (`az stack sub validate`)
+4. Deploys as an **Azure Deployment Stack** (`az stack sub create --action-on-unmanage deleteAll`; falls back to `az deployment sub create` if stacks are unavailable)
+5. Captures the **stack ID**, managed resources, soft-deletable resources, and resource groups into `state.json`
+6. Runs integration tests (lists deployed resources, tests HTTP endpoints)
+7. Commits `state.json` (extended schema, including `stackId` and `managedResources[]`) and `metadata.json` (`deployMethod`, `resourceGroups[]`) back to the repo
+8. Posts deployment result as a PR comment
+
+**Why Deployment Stacks:**
+- The stack is the single unit of lifecycle — create, update, and destroy operate on it, not on the underlying RGs.
+- `deleteAll` on unmanage guarantees destruction cleans up every managed resource across every scope (subscription, multiple RGs, role/policy assignments at sub scope) in one call. No orphans, idempotent re-runs.
+- See [Azure/git-ape#30](https://github.com/Azure/git-ape/issues/30) for the rationale.
 
 **Requires:** GitHub environment `azure-deploy` (for environment protection rules)
 
 **Safety:**
-- `/deploy` requires PR to be approved first
+- Deployment only runs after merge to `main`, which requires PR approval via branch protection
 - Deployments run sequentially (`max-parallel: 1`) to prevent conflicts
 - In-progress deployments are never cancelled (`cancel-in-progress: false`)
 
@@ -213,10 +220,14 @@ Git-Ape provides three GitHub Actions workflows under `.github/workflows/`:
 
 **What it does:**
 1. Detects deployments where `metadata.json` status changed to `destroy-requested`
-2. Reads `state.json` to find the resource group name
-3. Inventories all resources in the resource group
-4. Deletes the resource group (`az group delete` — synchronous, waits for completion)
+2. Reads `state.json` to find the deployment stack name (`deploymentId`) and `stackId`
+3. Calls `az stack sub show` to inventory the stack's managed resources
+4. Calls `az stack sub delete --action-on-unmanage deleteAll` — removes every resource the stack manages, across all scopes, in one synchronous call
 5. Updates `state.json` and `metadata.json` with `destroyed` status and commits to repo
+
+**Idempotency:**
+- If the stack is already gone, the workflow records `already-destroyed` and succeeds cleanly.
+- No RG-delete fallback path, no subscription-scope resource sweep — Stacks handle multi-scope destruction natively.
 
 **Destroy flow:**
 1. Agent or user creates a PR that sets `metadata.json` status to `destroy-requested`
@@ -252,9 +263,8 @@ Issue: "Deploy a Container App in Southeast Asia, project myapp"
                     │ User reviews plan
                     ▼
     ┌───────────────────────────────┐
-    │  User approves PR             │
-    │  - Option A: Merge → deploy   │
-    │  - Option B: /deploy comment  │
+    │  User approves & merges PR    │
+    │  → deploy on merge to main    │
     └───────────────┬───────────────┘
                     │
                     ▼
@@ -393,7 +403,9 @@ OIDC eliminates stored secrets by exchanging a short-lived GitHub token for an A
 **Required GitHub secrets** (NOT actual credentials — just identifiers):
 - `AZURE_CLIENT_ID` — App Registration's Application (client) ID
 - `AZURE_TENANT_ID` — Azure AD tenant ID
-- `AZURE_SUBSCRIPTION_ID` — Target subscription ID
+
+**Required GitHub variable:**
+- `AZURE_SUBSCRIPTION_ID` — Target subscription ID (a repository/environment *variable*, read via `vars.`)
 
 **Workflow snippet:**
 ```yaml
@@ -410,13 +422,20 @@ jobs:
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Deploy
         run: |
-          az deployment sub create \
+          az stack sub create \
+            --name ${{ env.DEPLOYMENT_ID }} \
             --location ${{ env.LOCATION }} \
             --template-file .azure/deployments/${{ env.DEPLOYMENT_ID }}/template.json \
-            --parameters @.azure/deployments/${{ env.DEPLOYMENT_ID }}/parameters.json
+            --parameters @.azure/deployments/${{ env.DEPLOYMENT_ID }}/parameters.json \
+            --action-on-unmanage deleteAll \
+            --deny-settings-mode none \
+            --description "Git-Ape deployment ${{ env.DEPLOYMENT_ID }}" \
+            --tags "managedBy=git-ape" "deploymentId=${{ env.DEPLOYMENT_ID }}" \
+            --yes \
+            --verbose
 ```
 
 **Transitioning from Service Principal secrets to OIDC:**
@@ -432,5 +451,5 @@ When Git-Ape runs inside the Copilot Coding Agent:
 - The agent operates on a branch and creates a PR — it cannot interactively confirm with the user
 - Authentication must be pre-configured via OIDC in the Actions workflow
 - All deployment plans should be committed as files in the PR for review
-- Actual deployment should happen on merge (via a separate workflow) or via an explicit `/deploy` comment trigger
+- Actual deployment should happen on merge to `main` (via a separate workflow)
 - The agent should generate the template + what-if analysis but NOT execute deployment unless the workflow is explicitly configured to do so

@@ -19,9 +19,18 @@ NC='\033[0m' # No Color
 # Get the next ADR number
 get_next_adr_number() {
     local LAST_NUM=0
-    if [[ -d "$WORKSPACE_ROOT/$ADRS_DIR" ]]; then
-        LAST_NUM=$(ls "$WORKSPACE_ROOT/$ADRS_DIR" 2>/dev/null | grep -oP '^\d+' | sort -n | tail -1 || echo "0")
-    fi
+    local ADR_FILE
+    shopt -s nullglob
+    local ADR_FILES=("$WORKSPACE_ROOT/$ADRS_DIR"/*.md)
+    for ADR_FILE in "${ADR_FILES[@]}"; do
+        local FILENAME="${ADR_FILE##*/}"
+        if [[ "$FILENAME" =~ ^([0-9]+) ]]; then
+            local NUM=$((10#${BASH_REMATCH[1]}))
+            if (( NUM > LAST_NUM )); then
+                LAST_NUM=$NUM
+            fi
+        fi
+    done
     echo $((LAST_NUM + 1))
 }
 
@@ -72,8 +81,6 @@ generate_adr() {
     # Read requirements context
     local CONTEXT_TEXT="Deployment of Azure resources for the $PROJECT project in $ENVIRONMENT environment."
     if [[ -f "$DEPLOYMENT_PATH/requirements.json" ]]; then
-        local REQ_TYPE
-        REQ_TYPE=$(jq -r '.type // "single-resource"' "$DEPLOYMENT_PATH/requirements.json")
         local REQ_RESOURCES
         REQ_RESOURCES=$(jq -r '.resources[]? | "- \(.type) (\(.name)) in \(.region)"' "$DEPLOYMENT_PATH/requirements.json" 2>/dev/null || echo "")
         if [[ -n "$REQ_RESOURCES" ]]; then
@@ -270,9 +277,13 @@ This index is auto-maintained by Git-Ape. Do not edit manually.
 EOF
 
     # Parse each ADR file and add to index
-    for ADR_FILE in $(ls "$WORKSPACE_ROOT/$ADRS_DIR"/*.md 2>/dev/null | grep -v INDEX.md | sort); do
+    local ADR_FILE
+    shopt -s nullglob
+    local ADR_FILES=("$WORKSPACE_ROOT/$ADRS_DIR"/*.md)
+    for ADR_FILE in "${ADR_FILES[@]}"; do
         local FILENAME
         FILENAME=$(basename "$ADR_FILE")
+        [[ "$FILENAME" == "INDEX.md" ]] && continue
         local NUM
         NUM=$(echo "$FILENAME" | grep -oP '^\d+' || echo "?")
         local TITLE
@@ -301,9 +312,13 @@ list_adrs() {
         return 0
     fi
 
-    for ADR_FILE in $(ls "$WORKSPACE_ROOT/$ADRS_DIR"/*.md 2>/dev/null | grep -v INDEX.md | sort); do
+    shopt -s nullglob
+    local ADR_FILE
+    local ADR_FILES=("$WORKSPACE_ROOT/$ADRS_DIR"/*.md)
+    for ADR_FILE in "${ADR_FILES[@]}"; do
         local FILENAME
         FILENAME=$(basename "$ADR_FILE")
+        [[ "$FILENAME" == "INDEX.md" ]] && continue
         local TITLE
         TITLE=$(head -1 "$ADR_FILE" | sed 's/^# //')
         local STATUS
