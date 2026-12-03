@@ -35,12 +35,13 @@ The raw, machine-readable version lives at [`.github/skills/registry.json`](http
 | [Git Ape Skills](./git-ape-skills) | first-party | Microsoft | stable | Search Git-Ape core skills, community skills, and named packs, or explicitly install community skills and packs from Azure/git-ape for this project or all your projects. USE FOR: find a skill, search capabilities, list community skills or packs, install a community skill or pack. DO NOT USE FOR: automatically installing search results, global plugin installation, or invoking skills not available in the current session. |
 | [Prereq Check](./prereq-check) | first-party | Git-Ape | stable | Validate Git-Ape CLI tool installation (az, gh, jq, git), versions, and auth sessions. Shows platform-specific install commands for anything missing. USE FOR: check Git-Ape prerequisites, what do I need to install for Git-Ape, verify Git-Ape CLI tools, az: command not found, gh: command not found, jq: command not found, git: command not found, az missing, gh missing, jq missing, git missing, fresh machine setup for Git-Ape, dev container setup for Git-Ape, before running git-ape-onboarding, az login required, gh auth login, auth expired, not logged in, outdated az version, minimum az version, upgrade az. DO NOT USE FOR: Anything else. This skill is narrowly scoped to prerequisites checks for Git-Ape's CLI tools and auth sessions. Do not use it for any other purpose. |
 
-## Community Skills (36)
+## Community Skills (37)
 
 Community skills are maintained by their listed authors. Review provides oversight, not a guarantee of safety. Use `/git-ape-skills search <query>` to search local registry metadata (not installed status) and `/git-ape-skills install <name>` to explicitly copy a selected skill from a pinned Azure/git-ape revision for this project or all your projects. Choose scope before any project folder question; preview and approve the resolved destination and files using the [discovery helper](./git-ape-skills). Scripts and references are copied too; existing files are never overwritten.
 
 | Skill | Tier | Author | Maturity | Description |
 |-------|------|--------|----------|-------------|
+| [Agent Builder](./community/agent-builder) | community | dawright22 | experimental | Build and prepare AI agents for Microsoft 365 Copilot or Microsoft Marketplace using CAF adoption decisions, WIQD for supported plugins, and Agent Framework with Agents SDK/Toolkit for custom engines. USE FOR: agent building, tool selection, evaluation, Copilot sharing, tenant publication, marketplace readiness. DO NOT USE FOR: automatic public-store submission, certification, or production Azure deployment. |
 | [Aws Api Gateway](./community/aws-api-gateway) | community | dawright22 | experimental | AWS API Gateway for REST and HTTP API management. Use when creating APIs, configuring integrations, setting up authorization, managing stages, implementing rate limiting, or troubleshooting API issues. |
 | [Aws Bedrock](./community/aws-bedrock) | community | dawright22 | experimental | AWS Bedrock foundation models for generative AI. Use when invoking foundation models, building AI applications, creating embeddings, configuring model access, or implementing RAG patterns. |
 | [Aws Cloudformation](./community/aws-cloudformation) | community | dawright22 | experimental | AWS CloudFormation infrastructure as code for stack management. Use when writing templates, deploying stacks, managing drift, troubleshooting deployments, or organizing infrastructure with nested stacks. |
@@ -78,7 +79,7 @@ Community skills are maintained by their listed authors. Review provides oversig
 | [Tenant Lifecycle Automation](./community/tenant-lifecycle-automation) | community | dawright22 | experimental | Implements automated tenant onboarding, provisioning, upgrade, suspension, and offboarding workflows. |
 | [Wiqd](./community/wiqd) | community | dawright22 | experimental | Guide Microsoft 365 Copilot plugin development using the upstream Work IQ Dev Tools CLI. USE FOR: creating plugins, adding skills and connectors, source and package validation, provisioning, offline preview packaging, sharing, tenant publishing, and approved deletion. DO NOT USE FOR: querying Microsoft 365 work data, deploying Azure infrastructure, or public-store certification. INVOKES: wiqd CLI and official WIQD documentation. |
 
-## Community Packs (1)
+## Community Packs (2)
 
 Named packs are explicit lists of independent community skills, not merged skills or loader groups.
 See the [pack catalog](./packs) for membership and pinned project or personal installation.

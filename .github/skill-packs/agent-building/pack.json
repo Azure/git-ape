@@ -1,0 +1,9 @@
+{
+  "name": "agent-building",
+  "description": "CAF-aligned agent building and publishing guidance with the agent-builder orchestrator and its WIQD dependency for Microsoft 365 Copilot plugins.",
+  "author": "dawright22",
+  "skills": [
+    "agent-builder",
+    "wiqd"
+  ]
+}
