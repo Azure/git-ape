@@ -47,7 +47,7 @@ This workflow is **shipped as a template** under `.github/skills/git-ape-onboard
 | **Runs On** | `ubuntu-latest` |
 | **Environment** | `azure-deploy` |
 | **Depends On** | `detect-deployments` |
-| **Steps** | 17 |
+| **Steps** | 18 |
 
 
 
@@ -612,6 +612,12 @@ jobs:
               runUrl: $runUrl
             }' > "$DEPLOY_DIR/state.json"
 
+      - name: Generate ADR
+        if: steps.deploy.outputs.deploy_status == 'succeeded'
+        run: |
+          chmod +x .github/scripts/adr-manager.sh
+          .github/scripts/adr-manager.sh generate "$DEPLOYMENT_ID"
+
       - name: Commit deployment state
         if: always()
         run: |
@@ -642,6 +648,9 @@ jobs:
           cp /tmp/metadata.json "$DEPLOY_DIR/metadata.json" 2>/dev/null || true
 
           git add "$DEPLOY_DIR/state.json" "$DEPLOY_DIR/metadata.json"
+          if [[ -d .azure/adrs ]]; then
+            git add .azure/adrs/
+          fi
           git diff --cached --quiet || git commit -m "git-ape: update state for $DEPLOYMENT_ID [$STATUS]"
           git push || { echo "::error::Failed to push state update to main"; exit 1; }
 

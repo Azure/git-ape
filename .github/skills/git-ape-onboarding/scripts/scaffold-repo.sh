@@ -8,7 +8,7 @@
 # working directory if not inside a git repo.
 #
 # Behavior:
-# - Creates target_repo_root/.github/workflows/ if missing
+# - Creates target_repo_root/.github/workflows/ and .github/scripts/ if missing
 # - Copies each template to its destination ONLY if destination does not exist
 # - Prints "✓ Created" for new files, "⊝ Skipped" for collisions
 # - Final line summarizes counts; lists skipped files at the end so the user
@@ -46,6 +46,7 @@ MAPPINGS=(
   "workflows/git-ape-verify.yml:.github/workflows/git-ape-verify.yml"
   "workflows/git-ape-drift.md:.github/workflows/git-ape-drift.md"
   "workflows/git-ape-drift.lock.yml:.github/workflows/git-ape-drift.lock.yml"
+  "scripts/adr-manager.sh:.github/scripts/adr-manager.sh"
   "copilot-instructions.md:.github/copilot-instructions.md"
 )
 
@@ -94,6 +95,8 @@ if [ "$skipped" -gt 0 ]; then
     case "$path" in
       .github/copilot-instructions.md)
         src_rel="copilot-instructions.md" ;;
+      .github/scripts/adr-manager.sh)
+        src_rel="scripts/adr-manager.sh" ;;
       .github/workflows/*)
         src_rel="workflows/${path##*/}" ;;
       *)

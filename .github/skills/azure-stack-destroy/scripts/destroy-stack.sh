@@ -3,7 +3,8 @@
 #
 # Destroy a Git-Ape deployment via az stack sub delete (preferred) or
 # az group delete (fallback), then purge soft-deleted resources that are
-# not purge-protected. Mirrors .github/workflows/git-ape-destroy.exampleyml
+# not purge-protected. Mirrors
+# .github/skills/git-ape-onboarding/templates/workflows/git-ape-destroy.yml
 # so local destroys produce identical state.json transitions.
 
 set -euo pipefail

@@ -5,8 +5,8 @@
 # Deploy / destroy logic lives in the dedicated skills:
 #   .github/skills/azure-stack-deploy/scripts/deploy-stack.sh   (or .ps1)
 #   .github/skills/azure-stack-destroy/scripts/destroy-stack.sh (or .ps1)
-# These mirror .github/workflows/git-ape-deploy.exampleyml and
-# .github/workflows/git-ape-destroy.exampleyml so local CLI / VS Code
+# These mirror .github/skills/git-ape-onboarding/templates/workflows/
+# git-ape-deploy.yml and git-ape-destroy.yml so local CLI / VS Code
 # operations produce identical state.json (schemaVersion 1.0).
 #
 # This script handles only inventory tasks: list / show / clean / init /
@@ -120,6 +120,18 @@ show_deployment() {
         jq '.tests[] | {name, status, result}' "$DEPLOYMENT_PATH/tests.json"
     fi
     
+    # Show linked ADR if available
+    if [[ -f "$DEPLOYMENT_PATH/metadata.json" ]]; then
+        local ADR_FILE
+        ADR_FILE=$(jq -r '.adrFile // empty' "$DEPLOYMENT_PATH/metadata.json")
+        if [[ -n "$ADR_FILE" && -f "$WORKSPACE_ROOT/$ADR_FILE" ]]; then
+            local ADR_NUM
+            ADR_NUM=$(jq -r '.adrNumber // "?"' "$DEPLOYMENT_PATH/metadata.json")
+            echo -e "\n${GREEN}Architecture Decision Record:${NC}"
+            echo "  ADR-$(printf "%04d" "$ADR_NUM"): $ADR_FILE"
+        fi
+    fi
+
     # Show errors if any
     if [[ -f "$DEPLOYMENT_PATH/error.log" ]]; then
         echo -e "\n${RED}Errors:${NC}"
