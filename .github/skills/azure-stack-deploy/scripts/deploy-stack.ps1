@@ -253,9 +253,11 @@ $DeployJson = $DeployOutput | ConvertFrom-Json
 if ($DeployMethod -eq 'stack') {
     $StackId = $DeployJson.id
     $Outputs = $DeployJson.outputs
+    if ($null -eq $Outputs) { $Outputs = $DeployJson.properties.outputs }
 } else {
     $Outputs = $DeployJson.properties.outputs
 }
+if ($null -eq $Outputs) { $Outputs = [ordered]@{} }
 $RgName = if ($Outputs -and $Outputs.resourceGroupName) { $Outputs.resourceGroupName.value } else { '' }
 
 Write-Color "✅ Deployment succeeded in ${Duration}s (method: $DeployMethod)" Green
@@ -294,12 +296,13 @@ $state = [ordered]@{
     resourceGroup       = $RgName
     deployMethod        = $DeployMethod
     stackId             = $(if ([string]::IsNullOrWhiteSpace($StackId)) { $null } else { $StackId })
+    outputs             = $Outputs
     managedResources    = $ManagedResources
     resourceGroups      = $ResourceGroups
     subscriptions       = @($Subscription)
     externalReferences  = @()
 }
-$state | ConvertTo-Json -Depth 10 | Set-Content -Path $StateFile -Encoding utf8
+$state | ConvertTo-Json -Depth 100 | Set-Content -Path $StateFile -Encoding utf8
 
 $MetadataFile = Join-Path $DeploymentPath 'metadata.json'
 if (Test-Path $MetadataFile) {

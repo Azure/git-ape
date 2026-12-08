@@ -36,7 +36,7 @@ This workflow is **shipped as a template** under `.github/skills/git-ape-onboard
 | Property | Value |
 |----------|-------|
 | **Display Name** | Detect deployments to execute |
-| **Runs On** | `ubuntu-latest` |
+| **Runs On** | `${{ vars.GIT_APE_RUNNER_LABEL || 'ubuntu-latest' }}` |
 | **Steps** | 2 |
 
 ### `deploy`
@@ -44,7 +44,7 @@ This workflow is **shipped as a template** under `.github/skills/git-ape-onboard
 | Property | Value |
 |----------|-------|
 | **Display Name** | Deploy: ${{ matrix.deployment_id }} |
-| **Runs On** | `ubuntu-latest` |
+| **Runs On** | `${{ vars.GIT_APE_RUNNER_LABEL || 'ubuntu-latest' }}` |
 | **Environment** | `azure-deploy` |
 | **Depends On** | `detect-deployments` |
 | **Steps** | 17 |
@@ -95,7 +95,7 @@ concurrency:
 jobs:
   detect-deployments:
     name: Detect deployments to execute
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.GIT_APE_RUNNER_LABEL || 'ubuntu-latest' }}
     outputs:
       deployment_ids: ${{ steps.find.outputs.deployment_ids }}
       has_deployments: ${{ steps.find.outputs.has_deployments }}
@@ -108,7 +108,9 @@ jobs:
         id: find
         run: |
           # On merge: find deployments changed in the merge commit
-          CHANGED_FILES=$(git diff --name-only HEAD~1...HEAD -- '.azure/deployments/*/template.json' 2>/dev/null || true)
+          CHANGED_FILES=$(git diff --name-only HEAD~1...HEAD -- \
+            '.azure/deployments/*/template.json' \
+            '.azure/deployments/*/parameters.json' 2>/dev/null || true)
 
           if [[ -z "$CHANGED_FILES" ]]; then
             echo "has_deployments=false" >> "$GITHUB_OUTPUT"
@@ -139,7 +141,7 @@ jobs:
     name: "Deploy: ${{ matrix.deployment_id }}"
     needs: [detect-deployments]
     if: needs.detect-deployments.outputs.has_deployments == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.GIT_APE_RUNNER_LABEL || 'ubuntu-latest' }}
     environment: azure-deploy
     strategy:
       matrix:
@@ -392,10 +394,8 @@ jobs:
           echo "stack_id=$STACK_ID" >> "$GITHUB_OUTPUT"
 
           # Extract template outputs from the stack
-          OUTPUTS=$(echo "$DEPLOY_OUTPUT" | jq -r '.outputs // .properties.outputs // {}')
-          echo "deploy_outputs<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$OUTPUTS" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
+          OUTPUTS=$(echo "$DEPLOY_OUTPUT" | jq -c '.outputs // .properties.outputs // {}')
+          printf 'deploy_outputs=%s\n' "$OUTPUTS" >> "$GITHUB_OUTPUT"
 
           # Extract resource group name (for integration tests)
           RG_NAME=$(echo "$OUTPUTS" | jq -r '.resourceGroupName.value // empty')
@@ -556,6 +556,7 @@ jobs:
           # or inject commands (GitHub Actions hardening).
           STACK_ID: ${{ steps.deploy.outputs.stack_id }}
           MANAGED_RESOURCES: ${{ steps.deploy.outputs.managed_resources }}
+          DEPLOYMENT_OUTPUTS: ${{ steps.deploy.outputs.deploy_outputs }}
           # location/project/environment come from parameters.json (attacker-controllable).
           LOCATION: ${{ steps.params.outputs.location }}
           PROJECT: ${{ steps.params.outputs.project }}
@@ -570,6 +571,14 @@ jobs:
           if ! echo "$MANAGED" | jq empty 2>/dev/null; then
             echo "::warning::managed_resources output was not valid JSON — storing empty array"
             MANAGED="[]"
+          fi
+          OUTPUTS="${DEPLOYMENT_OUTPUTS:-}"
+          if [[ -z "$OUTPUTS" ]]; then
+            OUTPUTS='{}'
+          fi
+          if ! echo "$OUTPUTS" | jq empty 2>/dev/null; then
+            echo "::error::deployment outputs were not valid JSON"
+            exit 1
           fi
 
           # state.json schema v1 — Deployment Stacks edition.
@@ -589,6 +598,7 @@ jobs:
             --arg resourceGroup "${{ steps.deploy.outputs.resource_group }}" \
             --arg stackId "$STACK_ID" \
             --argjson managedResources "$MANAGED" \
+            --argjson outputs "$OUTPUTS" \
             --arg triggeredBy "${{ github.actor }}" \
             --arg triggerEvent "${{ github.event_name }}" \
             --arg runId "${{ github.run_id }}" \
@@ -605,6 +615,7 @@ jobs:
               environment: $environment,
               resourceGroup: $resourceGroup,
               stackId: (if $stackId == "" then null else $stackId end),
+              outputs: $outputs,
               managedResources: $managedResources,
               triggeredBy: $triggeredBy,
               triggerEvent: $triggerEvent,

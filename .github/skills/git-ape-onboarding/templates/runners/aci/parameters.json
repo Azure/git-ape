@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "runnerName": {
+      "value": "git-ape-runner"
+    },
+    "githubOwnerRepo": {
+      "value": "your-org/your-repo"
+    },
+    "runnerScope": {
+      "value": "repo"
+    },
+    "runnerLabels": {
+      "value": "git-ape-runner"
+    },
+    "githubAccessToken": {
+      "reference": {
+        "keyVault": {
+          "id": "/subscriptions/<sub-id>/resourceGroups/<kv-rg>/providers/Microsoft.KeyVault/vaults/<kv-name>"
+        },
+        "secretName": "github-runner-token"
+      }
+    },
+    "userAssignedIdentityId": {
+      "value": ""
+    },
+    "subnetId": {
+      "value": ""
+    },
+    "acrServer": {
+      "value": ""
+    },
+    "ephemeral": {
+      "value": true
+    }
+  }
+}
