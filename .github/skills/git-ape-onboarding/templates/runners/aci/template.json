@@ -50,6 +50,13 @@
         "description": "Long-lived GitHub PAT used to register the runner. Requires a fine-grained PAT with Actions + Administration (Read & Write) permissions, or a classic PAT with repo scope. Do NOT use a short-lived registration token — it expires in ~1h. Source from Key Vault - never commit it."
       }
     },
+    "acrServer": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "ACR login server for the custom runner image. Set this together with userAssignedIdentityId to authenticate image pulls using managed identity."
+      }
+    },
     "runnerImage": {
       "type": "string",
       "defaultValue": "ghcr.io/actions/actions-runner:latest",
@@ -96,6 +103,7 @@
   "variables": {
     "isOrgScope": "[equals(parameters('runnerScope'), 'org')]",
     "hasIdentity": "[not(empty(parameters('userAssignedIdentityId')))]",
+    "hasAcr": "[not(empty(parameters('acrServer')))]",
     "isVnet": "[not(empty(parameters('subnetId')))]",
     "scopeEnv": "[if(variables('isOrgScope'), createArray(createObject('name', 'ORG_NAME', 'value', parameters('githubOwnerRepo'))), createArray(createObject('name', 'REPO_URL', 'value', concat('https://github.com/', parameters('githubOwnerRepo')))))]",
     "baseEnv": [
@@ -126,7 +134,8 @@
     ],
     "environmentVariables": "[concat(variables('scopeEnv'), variables('baseEnv'))]",
     "identityBlock": "[if(variables('hasIdentity'), createObject('type', 'UserAssigned', 'userAssignedIdentities', createObject(parameters('userAssignedIdentityId'), createObject())), createObject('type', 'None'))]",
-    "subnetIds": "[if(variables('isVnet'), createArray(createObject('id', parameters('subnetId'))), json('null'))]"
+    "subnetIds": "[if(variables('isVnet'), createArray(createObject('id', parameters('subnetId'))), json('null'))]",
+    "imageRegistryCredentials": "[if(and(variables('hasAcr'), variables('hasIdentity')), createArray(createObject('server', parameters('acrServer'), 'identity', parameters('userAssignedIdentityId'))), createArray())]"
   },
   "resources": [
     {
@@ -139,6 +148,7 @@
         "sku": "Standard",
         "osType": "Linux",
         "restartPolicy": "Always",
+        "imageRegistryCredentials": "[variables('imageRegistryCredentials')]",
         "containers": [
           {
             "name": "[parameters('runnerName')]",

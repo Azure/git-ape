@@ -27,6 +27,13 @@
         "description": "Base name for the managed environment and the Container Apps Job."
       }
     },
+    "enableRunner": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Create the runner job after the custom image and GitHub PAT have been provisioned. Leave false for the first deployment."
+      }
+    },
     "githubOwnerRepo": {
       "type": "string",
       "metadata": {
@@ -149,6 +156,9 @@
           "runnerName": {
             "value": "[parameters('runnerName')]"
           },
+          "enableRunner": {
+            "value": "[parameters('enableRunner')]"
+          },
           "runnerIdentityName": {
             "value": "[variables('runnerIdentityName')]"
           },
@@ -198,6 +208,9 @@
             },
             "runnerName": {
               "type": "string"
+            },
+            "enableRunner": {
+              "type": "bool"
             },
             "runnerIdentityName": {
               "type": "string"
@@ -370,6 +383,7 @@
               "type": "Microsoft.App/jobs",
               "apiVersion": "2024-03-01",
               "name": "[parameters('runnerName')]",
+              "condition": "[parameters('enableRunner')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
               "identity": {

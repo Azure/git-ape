@@ -36,13 +36,13 @@ gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "git-ape-vnet-4v
 # Switch to self-hosted runners
 gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "git-ape-runner"
 
-# Clean fallback to GitHub-hosted runners (public)
-gh variable delete GIT_APE_RUNNER_LABEL --repo <org>/<repo>
+# Clean fallback to GitHub-hosted runners, even with an organization variable
+gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "ubuntu-latest"
 ```
 
-In multi-environment mode, set the variable per environment
-(`--env azure-deploy-prod`) so only the environments that need private runners
-use them.
+Set the variable at repository or organization scope. GitHub does not expose
+environment-level variables while evaluating `runs-on`, so `--env` will not
+select the runner for a job.
 
 ---
 
@@ -159,8 +159,9 @@ flowchart LR
    ```bash
    # Enterprise: assign org
    gh api --method PUT enterprises/<slug>/actions/runner-groups/<group-id>/organizations/<org-id>
-   # Org: assign repo (for inherited enterprise groups, use the inherited group ID at org level)
-   gh api --method PUT orgs/<org>/actions/runner-groups/<group-id>/repositories/<repo-id>
+   # Resolve the group ID visible to the org (native or inherited), then assign repo
+   ORG_GROUP_ID=$(gh api orgs/<org>/actions/runner-groups --jq '.runner_groups[] | select(.name=="<group-name>") | .id')
+   gh api --method PUT orgs/<org>/actions/runner-groups/$ORG_GROUP_ID/repositories/<repo-id>
    ```
 
 8. **Create a hosted runner** in the group:
@@ -169,9 +170,10 @@ flowchart LR
    gh api orgs/<org>/actions/hosted-runners/images/github-owned
    gh api orgs/<org>/actions/hosted-runners/machine-sizes
 
-   # Create runner (image IDs are NUMERIC, sizes are like "4-core"):
-   echo '{"name":"<runner-name>","runner_group_id":<group-id>,"platform":"linux-x64","image":{"id":"<numeric-image-id>","source":"github"},"size":"4-core","maximum_runners":5}' | \
-     gh api --method POST enterprises/<slug>/actions/hosted-runners --input -
+   # Hosted runners use the organization endpoint, including for inherited
+   # enterprise groups. Use the runner-group ID visible to this organization.
+   echo '{"name":"<runner-name>","runner_group_id":<org-visible-group-id>,"image":{"id":"<image-id-returned-by-api>","source":"github"},"size":"4-core","maximum_runners":5}' | \
+     gh api --method POST orgs/<org>/actions/hosted-runners --input -
    ```
 
 9. **Set the variable:**
@@ -188,8 +190,8 @@ flowchart LR
 - **No KEDA, no cold start** — runners are always available (status: "Ready")
 - **`network_settings_ids`** expects the `GitHubId` tag value (SHA-256 hash
   from the Azure resource), NOT the Azure resource ID
-- **Image IDs are numeric** (e.g., `"2295"` for Ubuntu 24.04) — query them via
-  `GET orgs/{org}/actions/hosted-runners/images/github-owned`
+- **Use the image ID returned by the API** — do not assume IDs are numeric or
+  hardcode image IDs; query `GET orgs/{org}/actions/hosted-runners/images/github-owned`
 - **Size IDs** are GitHub-specific (e.g., `"4-core"`, `"8-core"`) — query via
   `GET orgs/{org}/actions/hosted-runners/machine-sizes`
 - **`businessId` is immutable** on the Azure resource — getting it wrong means
@@ -197,19 +199,22 @@ flowchart LR
 
 ### Required GitHub token scopes
 
-All scopes must be present **before** starting provisioning to avoid repeated
-auth prompts:
+Ask for organization or enterprise scope first, then authenticate once with
+only the matching scopes to avoid unnecessary authorization:
 
 | Scope | Purpose |
 |-------|---------|
 | `admin:org` | Create runner groups, assign repos |
-| `admin:enterprise` | Enterprise-level runner groups and hosted runners |
+| `admin:enterprise` | Enterprise-level runner groups |
 | `manage_runners:org` | Create/manage hosted runners |
 | `read:enterprise` | Query enterprise metadata (databaseId) |
 | `write:network_configurations` | Create network configurations |
 
 ```bash
-# Authenticate once with all required scopes:
+# Organization scope:
+gh auth refresh -h github.com -s admin:org,manage_runners:org,write:network_configurations
+
+# Enterprise scope:
 gh auth refresh -h github.com -s admin:org,admin:enterprise,manage_runners:org,read:enterprise,write:network_configurations
 ```
 
@@ -320,20 +325,10 @@ az deployment group create -g <rg> -f template.json \
      githubAccessToken='<from-keyvault>'
 ```
 
-The ACA template's `registries` block automatically uses identity-based auth
-when both `acrServer` and `userAssignedIdentityId` are set — no username/password.
-
-### Legacy: ACR admin credentials (not recommended)
-
-If you cannot use managed identity, enable admin access and configure pull
-credentials manually:
-
-```bash
-az acr update --name <acr-name> --admin-enabled true
-az containerapp job registry set --name git-ape-runner --resource-group <rg> \
-  --server <acr-name>.azurecr.io --username <acr-name> \
-  --password $(az acr credential show -n <acr-name> --query "passwords[0].value" -o tsv)
-```
+The ACI template uses identity-based `imageRegistryCredentials` when both
+`acrServer` and `userAssignedIdentityId` are set. The ACA template's
+`registries` block also uses managed identity. Ensure the corresponding
+identity has `AcrPull`; do not enable ACR admin credentials.
 
 ### Tools included in the custom image
 
@@ -374,11 +369,10 @@ queued jobs and spins up a runner. During this window, GitHub shows the job as
   still use **OIDC federation** for `az` actions, so the managed identity only
   needs what the runtime requires. Do not put subscription keys or connection
   strings on the runner.
-- **ACR image pull uses managed identity, not admin credentials.** The managed
-  identity assigned to the runner should have the `AcrPull` role on the ACR.
-  The ACA template supports identity-based registry auth natively via the
-  `acrServer` + `userAssignedIdentityId` parameters — no username/password.
-  ACR admin credentials are a legacy fallback and should be avoided.
+- **ACR image pull uses managed identity, not admin credentials.** Grant
+  `AcrPull` to the ACA/ACI user-assigned identity or the AKS kubelet identity.
+  The ACA and ACI templates use the `acrServer` + `userAssignedIdentityId`
+  parameters for identity-based registry authentication — no username/password.
 - **The GitHub registration credential is the one unavoidable secret.** GitHub
   requires a credential to register a runner. Order of preference:
   1. **GitHub App** installation token (recommended for org-scale; ARC supports
@@ -403,30 +397,31 @@ flowchart LR
     C --> D[Copy template into<br/>.azure/runners/]
     D --> E[Provide GitHub creds<br/>via Key Vault]
     E --> F[Deploy IaC<br/>az deployment / helm]
-    F --> G[Set minExecutions=1<br/>runner registers]
-    G --> H[Runner registers<br/>with label git-ape-runner]
-    H --> I[Set GIT_APE_RUNNER_LABEL<br/>variable]
+    F --> G[Set GIT_APE_RUNNER_LABEL<br/>variable]
+    G --> H[Dispatch verification<br/>workflow]
+    H --> I[Runner registers and<br/>executes verification]
     I --> J[Workflows now run<br/>on private runners]
-    J -.clean fallback.-> K[Unset variable →<br/>back to ubuntu-latest]
+    J -.clean fallback.-> K[Set repo variable to<br/>ubuntu-latest]
 ```
 
 1. **Choose** the runner type and platform (the `/git-ape-onboarding` flow asks).
 2. **Create an ACR** and build the custom runner image using ACR Tasks (cloud
    build — avoids CRLF issues and requires no local Docker). Create a
-   **user-assigned managed identity** with `AcrPull` role for image pulls — do
-   not use ACR admin credentials.
+   **user-assigned managed identity** with `AcrPull` for ACI image pulls, or
+   grant the AKS kubelet identity `AcrPull` using `az aks update --attach-acr`.
+   Do not use ACR admin credentials or Kubernetes registry-password secrets.
 3. **Copy** the chosen platform folder into your repo under
    `.azure/runners/<platform>/` and edit parameters for your repo/org, region,
    labels, image, and (for VNet-injected) the target `subnetId`.
 4. **Store the GitHub credential** in Key Vault and reference it from the
    secure parameter — do not commit it.
 5. **Deploy** the runner infrastructure (see each platform's README/notes).
-6. **Confirm** the runner is **online** in
-   *GitHub → Settings → Actions → Runners* with the `git-ape-runner` label.
-   (With `minExecutions=0`, the runner only appears while a job is running.)
-7. **Set** `GIT_APE_RUNNER_LABEL=git-ape-runner` (repo or per-environment).
-8. **Verify** by running the `Git-Ape: Verify Setup` workflow — its *Runner
-   Configuration* step reports the active runner mode.
+6. **Set** `GIT_APE_RUNNER_LABEL=git-ape-runner` at repository or organization
+   scope. A runner that scales to zero may not be online until work is queued.
+7. **Verify** by running the `Git-Ape: Verify Setup` workflow and confirming it
+   runs on the private runner. Its *Runner Configuration* step reports the
+   active runner mode. If it remains queued, cancel that run and set the
+   repository variable to `ubuntu-latest` for subsequent runs.
 
 ## Note on the drift workflow
 

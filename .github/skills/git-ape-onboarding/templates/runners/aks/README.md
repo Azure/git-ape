@@ -33,10 +33,15 @@ with `Unable to locate executable file: az`. Build the custom image from the
 shared [`Dockerfile`](../Dockerfile) and push it to your ACR:
 
 ```bash
-az acr create --name <acr-name> --resource-group <rg> --location <region> --sku Basic --admin-enabled true
+az acr create --name <acr-name> --resource-group <rg> --location <region> --sku Basic
+az aks update --name <aks-name> --resource-group <aks-rg> --attach-acr <acr-name>
 az acr build --registry <acr-name> --image git-ape-runner:latest \
   --file ../Dockerfile ..
 ```
+
+The AKS kubelet identity must have `AcrPull` access. `az aks update --attach-acr`
+grants that role for an ACR using registry RBAC. Do not enable ACR admin access
+or store registry passwords in Kubernetes secrets.
 
 Set `template.spec.containers[0].image` in `values.yaml` to
 `<acr-name>.azurecr.io/git-ape-runner:latest`. ARC overrides the container
@@ -60,14 +65,7 @@ kubectl create secret generic git-ape-runner-secret \
   --namespace arc-runners \
   --from-literal=github_token="$GH_TOKEN"
 
-# 3. Create the ACR pull secret so pods can pull the custom image
-kubectl create secret docker-registry acr-pull \
-  --namespace arc-runners \
-  --docker-server=<acr-name>.azurecr.io \
-  --docker-username=<acr-name> \
-  --docker-password="$(az acr credential show -n <acr-name> --query passwords[0].value -o tsv)"
-
-# 4. Install the runner scale set with the Git-Ape values
+# 3. Install the runner scale set with the Git-Ape values
 helm install git-ape-runner \
   --namespace arc-runners \
   -f values.yaml \

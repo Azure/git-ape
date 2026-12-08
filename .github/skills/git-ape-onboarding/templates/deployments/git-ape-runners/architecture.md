@@ -53,25 +53,31 @@ sequenceDiagram
     participant AZ as Azure (rg-git-ape-runners)
     participant GH as GitHub Actions
 
-    U->>GA: 1. Deploy git-ape-runners (on ubuntu-latest / local)
-    GA->>AZ: az stack sub create — RG, UAMI, ACR, KV, ACA job
+    U->>GA: 1. Deploy with enableRunner=false (ubuntu-latest / local)
+    GA->>AZ: az stack sub create — RG, UAMI, ACR, KV, ACA environment
     U->>AZ: 2. az acr build (push git-ape-runner:latest)
     U->>AZ: 3. az keyvault secret set --name github-pat
-    AZ->>GH: 4. Job registers ephemeral runner (label git-ape-runner)
-    U->>GH: 5. gh variable set GIT_APE_RUNNER_LABEL=git-ape-runner
-    Note over GA,GH: 6. All later Git-Ape deploys run on the private runner
+    U->>GA: 4. Redeploy with enableRunner=true
+    GA->>AZ: Create ACA job
+    U->>GH: 5. Set runner label and dispatch verification
+    AZ->>GH: 6. Job registers ephemeral runner for queued work
+    Note over GA,GH: Later Git-Ape deploys run on the private runner
 ```
 
 ## Secrets
 
 The GitHub PAT is **never** in git, ARM parameters, or deployment history. The
 stack creates an empty Key Vault; the PAT is written post-deploy with
-`az keyvault secret set`. The ACA Job reads it at runtime through a Key Vault
+`az keyvault secret set` by an operator with Key Vault secret-write access
+(for example, Key Vault Secrets Officer).
+The ACA Job reads it at runtime through a Key Vault
 secret reference (`keyVaultUrl` + user-assigned `identity`), which requires the
 in-template **Key Vault Secrets User** role assignment.
 
 ## Destroy
 
+First set the repository's `GIT_APE_RUNNER_LABEL` to `ubuntu-latest`, including
+when an organization-level variable exists. Then
 `/azure-stack-destroy git-ape-runners` (or the `git-ape-destroy.yml` flow) runs
 `az stack sub delete --action-on-unmanage deleteAll`, removing the RG, ACA job,
 environment, ACR, identity, role assignments, and Key Vault in one call, then

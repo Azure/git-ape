@@ -319,14 +319,15 @@ runs-on: ${{ vars.GIT_APE_RUNNER_LABEL || 'ubuntu-latest' }}
 | set to a label (default `git-ape-runner`) | Jobs target your self-hosted runners registered with that label. |
 
 ```bash
-# Switch to private runners (after they are provisioned and online)
+# Switch to private runners after they are provisioned
 gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "git-ape-runner"
-# Clean fallback to GitHub-hosted runners
-gh variable delete GIT_APE_RUNNER_LABEL --repo <org>/<repo>
+# Clean fallback to GitHub-hosted runners, even with an organization variable
+gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "ubuntu-latest"
 ```
 
-In multi-environment mode, set the variable per environment (`--env azure-deploy`)
-so only the environments that need private runners use them.
+Use repository or organization variable scope. Environment-level variables are
+not available when GitHub evaluates `runs-on`.
+
 
 ### Runner types and platforms
 

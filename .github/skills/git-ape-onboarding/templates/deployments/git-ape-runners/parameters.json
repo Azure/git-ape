@@ -11,6 +11,9 @@
     "runnerName": {
       "value": "git-ape-runner"
     },
+    "enableRunner": {
+      "value": false
+    },
     "githubOwnerRepo": {
       "value": "<owner>/<repo>"
     },
@@ -24,7 +27,7 @@
       "value": 10
     },
     "minRunners": {
-      "value": 1
+      "value": 0
     },
     "cpuCores": {
       "value": "1.0"

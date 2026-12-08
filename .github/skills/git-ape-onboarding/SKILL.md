@@ -319,24 +319,7 @@ inside your Azure VNet for private connectivity.
 
 **Reference:** [About networking for hosted compute products](https://docs.github.com/en/enterprise-cloud@latest/admin/configuring-settings/configuring-private-networking-for-hosted-compute-products/about-networking-for-hosted-compute-products-in-your-enterprise)
 
-#### a. Consolidate GitHub auth scopes first
-
-Before starting provisioning, authenticate with **all required scopes in one
-call** to avoid repeated auth prompts:
-
-```bash
-gh auth refresh -h github.com -s admin:org,admin:enterprise,manage_runners:org,read:enterprise,write:network_configurations
-```
-
-| Scope | Purpose |
-|-------|---------|
-| `admin:org` | Create org-level runner groups, assign repos |
-| `admin:enterprise` | Enterprise-level runner groups and hosted runners |
-| `manage_runners:org` | Create/manage hosted runners |
-| `read:enterprise` | Query enterprise metadata (databaseId, org membership) |
-| `write:network_configurations` | Create network configurations |
-
-#### b. Ask scope: organization or enterprise
+#### a. Ask scope: organization or enterprise
 
 ```
 Where should the network configuration live?
@@ -356,6 +339,18 @@ gh api graphql -f query='{enterprise(slug: "<slug>") { databaseId }}' --jq '.dat
 
 # Org numeric ID (for org scope):
 gh api orgs/<org> --jq '.id'
+```
+
+#### b. Authenticate for the selected scope
+
+Request only the scopes required by the chosen scope:
+
+```bash
+# Organization scope:
+gh auth refresh -h github.com -s admin:org,manage_runners:org,write:network_configurations
+
+# Enterprise scope:
+gh auth refresh -h github.com -s admin:org,admin:enterprise,manage_runners:org,read:enterprise,write:network_configurations
 ```
 
 #### c. Provision Azure networking
@@ -421,6 +416,10 @@ Save the returned `id` — needed for the runner group.
 
 #### e. Create runner group and hosted runner
 
+Create the runner group at the chosen scope. For an enterprise group, assign
+the target organization, then resolve the inherited group ID from that
+organization before assigning the repository.
+
 ```bash
 # Enterprise scope:
 gh api --method POST enterprises/<slug>/actions/runner-groups \
@@ -428,27 +427,35 @@ gh api --method POST enterprises/<slug>/actions/runner-groups \
   -F allows_public_repositories=false \
   -f network_configuration_id="<network-config-id>"
 
+# Organization scope:
+gh api --method POST orgs/<org>/actions/runner-groups \
+  -f name="<group-name>" -f visibility="selected" \
+  -F allows_public_repositories=false \
+  -f network_configuration_id="<network-config-id>"
+
 # Assign the org to the enterprise runner group:
 gh api --method PUT enterprises/<slug>/actions/runner-groups/<group-id>/organizations/<org-id>
 
-# For enterprise groups: also assign the repo at org level (inherited group ID):
+# Assign the repo to the organization-visible group (native or inherited):
 gh api orgs/<org>/actions/runner-groups --jq '.runner_groups[] | select(.name=="<group-name>") | .id'
-gh api --method PUT orgs/<org>/actions/runner-groups/<inherited-id>/repositories/<repo-id>
+gh api --method PUT orgs/<org>/actions/runner-groups/<org-visible-group-id>/repositories/<repo-id>
 ```
 
 ```bash
-# Query available images and sizes:
+# Hosted runners are created and listed at organization scope, including when
+# their runner group is inherited from the enterprise.
 gh api orgs/<org>/actions/hosted-runners/images/github-owned --jq '.images[] | {id, display_name, platform}'
 gh api orgs/<org>/actions/hosted-runners/machine-sizes --jq '.machine_specs[:5] | .[] | {id, cpu_cores, memory_gb}'
 
-# Create hosted runner (image IDs are NUMERIC, sizes are like "4-core"):
-echo '{"name":"<runner-name>","runner_group_id":<group-id>,"platform":"linux-x64","image":{"id":"<numeric-id>","source":"github"},"size":"4-core","maximum_runners":5}' | \
-  gh api --method POST enterprises/<slug>/actions/hosted-runners --input -
+# Use the runner-group ID visible to this organization: its native group ID for
+# organization scope, or the inherited ID queried above for enterprise scope.
+echo '{"name":"<runner-name>","runner_group_id":<org-visible-group-id>,"image":{"id":"<image-id-returned-by-api>","source":"github"},"size":"4-core","maximum_runners":5}' | \
+  gh api --method POST orgs/<org>/actions/hosted-runners --input -
 ```
 
 Wait for `status: "Ready"`:
 ```bash
-gh api enterprises/<slug>/actions/hosted-runners --jq '.runners[] | {name, status}'
+gh api orgs/<org>/actions/hosted-runners --jq '.runners[] | {name, status}'
 ```
 
 #### f. Set variable and verify
@@ -490,8 +497,10 @@ git or ARM parameters).
 
 1. **Scaffold the deployment artifact** into the working copy and set inputs:
    ```bash
+   # Set this to the installed onboarding skill directory.
+   SKILL_DIR=".github/skills/git-ape-onboarding"
    mkdir -p .azure/deployments/git-ape-runners
-   cp -R .github/skills/git-ape-onboarding/templates/deployments/git-ape-runners/. \
+   cp -R "$SKILL_DIR/templates/deployments/git-ape-runners/." \
      .azure/deployments/git-ape-runners/
    # set githubOwnerRepo (+ any overrides) — NEVER put the PAT here:
    $EDITOR .azure/deployments/git-ape-runners/parameters.json
@@ -501,53 +510,91 @@ git or ARM parameters).
    `Key Vault Secrets User` role assignment, an ACA managed environment, and the
    event-driven ACA Job.
 
-2. **Deploy the stack.** The first deploy runs on a public runner or locally,
-   because the private runner does not exist yet:
+2. **Deploy infrastructure without the runner job.** The first deploy runs on a
+   public runner or locally, because the private runner does not exist yet.
+   Keep `enableRunner` set to `false`; this stage creates the supporting
+   infrastructure without creating a job that references a missing image or
+   secret:
    ```bash
    /azure-stack-deploy git-ape-runners          # local (VS Code / terminal)
    ```
-   In CI, open a PR that adds `.azure/deployments/git-ape-runners/`; the
-   `git-ape-deploy.yml` workflow deploys it on `ubuntu-latest` and writes
-   `state.json` plus the architecture/cost artifacts, exactly like any other
-   Git-Ape deployment.
+   For CI, before merging the PR that adds the deployment, set the repository
+   variable to `ubuntu-latest` so both bootstrap deployments run on hosted
+   runners, even if an organization variable exists:
+   ```bash
+   gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "ubuntu-latest"
+   ```
+   `git-ape-deploy.yml` then deploys the merged artifact and writes `state.json`
+   plus the architecture/cost artifacts, as with other Git-Ape deployments.
 
 3. **Build & push the runner image** into the ACR the stack just created (the
    stock `actions-runner` image lacks `az`/`gh`/`jq` and self-registration — see
    the Dockerfile note in the imperative path below):
    ```bash
-   ACR=$(jq -r '.acrLoginServer.value' .azure/deployments/git-ape-runners/state.json)
+   # Set this to the installed onboarding skill's templates/runners directory.
+   RUNNER_TEMPLATES=".github/skills/git-ape-onboarding/templates/runners"
+   ACR=$(jq -er '.outputs.acrLoginServer.value' .azure/deployments/git-ape-runners/state.json)
    az acr build --registry "${ACR%%.*}" --image git-ape-runner:latest \
-     --file .github/skills/git-ape-onboarding/templates/runners/Dockerfile \
-     .github/skills/git-ape-onboarding/templates/runners/ --no-logs
+     --file "$RUNNER_TEMPLATES/Dockerfile" "$RUNNER_TEMPLATES" --no-logs
    ```
 
 4. **Write the GitHub PAT into Key Vault** — never in git, ARM params, or chat
-   output. Collect a long-lived fine-grained PAT exactly as in the imperative
-   "Collect a GitHub PAT" step below (never a short-lived registration token):
+   output. The signed-in operator needs Key Vault data-plane secret-write access,
+   for example **Key Vault Secrets Officer** on this vault; `Contributor` alone
+   does not grant it. Ask an authorized administrator for access if needed. Collect
+   a long-lived fine-grained PAT exactly as in the imperative "Collect a GitHub
+   PAT" step below (never a short-lived registration token):
    ```bash
-   KV=$(jq -r '.keyVaultName.value' .azure/deployments/git-ape-runners/state.json)
-   az keyvault secret set --vault-name "$KV" --name github-pat \
-     --value '<user-provided-PAT>' --output none
+   (
+     set -e
+     KV=$(jq -er '.outputs.keyVaultName.value' .azure/deployments/git-ape-runners/state.json)
+     umask 077
+     secret_file=$(mktemp)
+     trap 'rm -f "$secret_file"' EXIT
+     read -rsp "GitHub PAT: " GITHUB_PAT; echo
+     printf '%s' "$GITHUB_PAT" > "$secret_file"
+     unset GITHUB_PAT
+     az keyvault secret set --vault-name "$KV" --name github-pat \
+       --file "$secret_file" --output none
+   )
    ```
    The ACA Job reads it at runtime through a Key Vault secret reference
    (`keyVaultUrl` + user-assigned `identity`), enabled by the in-template
    `Key Vault Secrets User` role assignment.
 
-5. **Point workflows at the runner** — after this, re-deploys of this very stack
-   run on it (the self-hosting loop):
+5. **Enable the runner job.** Set `enableRunner` to `true` in
+   `.azure/deployments/git-ape-runners/parameters.json`, then redeploy. CI
+   detects parameter-file changes as well as template changes. The first job
+   deployment now occurs after both the image and Key Vault secret exist.
+
+6. **Point workflows at the deployed runner and verify it** — re-deploys of
+   this stack can then run on it (the self-hosting loop):
    ```bash
    gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "git-ape-runner"
+   gh workflow run git-ape-verify.yml --repo <org>/<repo>
    ```
+   With `minRunners: 0`, a runner registers only when a matching job is queued.
+   The verification run supplies that job; confirm it runs on the private runner.
+   If it remains queued, cancel that run and set the repository variable to
+   `ubuntu-latest` to restore GitHub-hosted runners for subsequent runs.
 
-6. **Destroy** with one command when no longer needed (tears down the whole stack
-   and purges the soft-deleted Key Vault):
+7. **Destroy** with one command when no longer needed. First set the repository
+   variable to `ubuntu-latest` so the destroy workflow cannot queue on the
+   runner it is removing, even if an organization variable is set:
    ```bash
+   gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "ubuntu-latest"
    /azure-stack-destroy git-ape-runners
    ```
 
 See `templates/deployments/git-ape-runners/README.md` for the full walkthrough and
 `templates/deployments/git-ape-runners/architecture.md` for the topology and
 bootstrap sequence.
+
+#### ACA scale-to-zero behavior
+
+The ACA template defaults `minRunners` to `0` for scale-to-zero. Set it to `1`
+only if you want a warm runner and accept the additional cost; the ACI and AKS
+paths do not use this ACA setting.
 
 #### ACI / AKS — imperative provisioning
 
@@ -642,45 +689,30 @@ bootstrap sequence.
         githubOwnerRepo='<org>/<repo>' \
         githubAccessToken='<user-provided-PAT>'
    ```
-   - The ACA template's `registries` block automatically uses identity-based
-     auth when both `acrServer` and `userAssignedIdentityId` are set.
+   - ACI private ACR pulls use `imageRegistryCredentials` with the managed
+     identity when both `acrServer` and `userAssignedIdentityId` are set.
+     Ensure that identity has `AcrPull` on the registry.
    - The GitHub PAT is the only secret — for production, store it in Key Vault
      and reference it; for initial setup, pass it directly at deploy time.
      Never inline it in a committed `parameters.json`.
    - For private networking, set the subnet parameter (`subnetId` for ACI,
      `infrastructureSubnetId` for ACA, or a VNet node pool for AKS).
    - For AKS, use `helm install` instead of ARM.
-   - **Note:** The ACA managed environment may take 1–2 minutes to fully
-     provision. If deploying step-by-step (not via ARM template), wait for the
-     environment's `provisioningState` to reach `Succeeded` before creating the
-     job.
-
-5. **Set `minExecutions=1`** (recommended) so at least one runner is always
-   warm and visible in GitHub Settings. Without this, KEDA scale-from-zero can
-   take 1–3 minutes on cold start, during which GitHub shows "No runners
-   configured":
-   ```bash
-   az containerapp job update --name git-ape-runner --resource-group <rg> --min-executions 1
-   ```
-   Leave at `0` only if you prefer true scale-to-zero and can tolerate cold-start
-   delays.
-
-6. **Confirm the runner is online** in *GitHub → Settings → Actions → Runners*
-   with the `git-ape-runner` label. (With `minExecutions=1`, a runner should
-   appear within 30–60 seconds of deployment.)
-
-7. **Set the variable** so workflows target it (repo-wide or per environment):
+5. **Set the repository or organization variable** so workflows target the
+   deployed runner. Environment-level variables are not available when
+   evaluating `runs-on`:
    ```bash
    gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --body "git-ape-runner"
-   # per environment instead:
-   gh variable set GIT_APE_RUNNER_LABEL --repo <org>/<repo> --env azure-deploy --body "git-ape-runner"
    ```
-   Clean fallback to GitHub-hosted runners is `gh variable delete GIT_APE_RUNNER_LABEL`.
+   A runner that scales to zero may not be online until work is queued.
 
-9. **Verify** by triggering `Git-Ape: Verify Setup` and confirming all steps
-    pass on the private runner (especially "Test OIDC login" which requires `az`).
+6. **Verify** by triggering `Git-Ape: Verify Setup` and confirming all steps
+   pass on the private runner (especially "Test OIDC login" which requires `az`).
+   If it remains queued, cancel that run and set the repository variable to
+   `ubuntu-latest` to restore GitHub-hosted runners for subsequent runs, even
+   if an organization variable exists.
 
-10. **Continuous drift detection** (`git-ape-drift.lock.yml`) is a compiled gh-aw
+7. **Continuous drift detection** (`git-ape-drift.lock.yml`) is a compiled gh-aw
     workflow and does NOT honor `GIT_APE_RUNNER_LABEL`. To move drift onto a
     private runner, set `runs-on:` in the source `git-ape-drift.md` frontmatter
     and recompile with `gh aw compile` — never hand-edit the `.lock.yml` (it
@@ -843,7 +875,7 @@ OIDC, RBAC, environments, and workflows.
 7. *(Optional)* Offer to onboard the drift detector workflow by provisioning `COPILOT_GITHUB_TOKEN` (Step 10 in playbook). Skip if the user does not want scheduled drift detection.
 8. Ask compliance framework and enforcement mode preferences (Step 11 in playbook).
 9. Update `copilot-instructions.md` with compliance preferences — or, if the file was skipped by the scaffold step, surface the preferences in chat for manual integration.
-10. Ask the runner type (and platform/scope if private), and — if private runners are chosen — provision the full stack. For **hosted compute networking**: consolidate gh auth scopes → ask org vs enterprise scope → provision Azure VNet + subnet → create GitHub.Network/networkSettings → create network config + runner group + hosted runner → assign repo → set `GIT_APE_RUNNER_LABEL` (Step 12a). For **self-hosted ACA (recommended)**: scaffold `.azure/deployments/git-ape-runners/` → deploy the subscription-scoped stack via `/azure-stack-deploy git-ape-runners` (first deploy on `ubuntu-latest`) → `az acr build` the runner image into the stack's ACR → `az keyvault secret set` the PAT (never a registration token) → set `GIT_APE_RUNNER_LABEL` (Step 12b, ACA path) — Git-Ape deploying Git-Ape. For **self-hosted ACI/AKS**: ask the user for a GitHub PAT → ACR (no admin) + cloud build via ACR Tasks (`--no-logs` on Windows) + managed identity with `AcrPull` role + ACI deployment with identity-based registry auth using user-provided PAT + `minExecutions=1` + `GIT_APE_RUNNER_LABEL` (Step 12b, imperative path).
+10. Ask the runner type (and platform/scope if private), and — if private runners are chosen — provision the full stack. For **hosted compute networking**: ask org vs enterprise scope → authenticate with only the required scopes → provision Azure VNet + subnet → create GitHub.Network/networkSettings → create network config + runner group → create/list the hosted runner through the organization-level hosted-runners API → assign repo → set `GIT_APE_RUNNER_LABEL` (Step 12a). For **self-hosted ACA (recommended)**: scaffold `.azure/deployments/git-ape-runners/` → first deploy with `enableRunner=false` on `ubuntu-latest` → build/push the image → seed Key Vault with a PAT using an operator identity with secret-write access → set `enableRunner=true` and redeploy → set `GIT_APE_RUNNER_LABEL` and dispatch verification to start a scale-to-zero runner (Step 12b, ACA path) — Git-Ape deploying Git-Ape. For **self-hosted ACI/AKS**: build through ACR Tasks, use managed identity for ACI image pulls or the AKS kubelet identity for ACR, deploy the runner, set the repository/organization `GIT_APE_RUNNER_LABEL` variable, then dispatch verification (Step 12b, imperative path).
 11. **Verify** by triggering `Git-Ape: Verify Setup` and confirming ALL steps pass on the private runner.
 12. Summarize outcome (including scaffolded file counts and the chosen runner type) and suggest verification commands.
 
@@ -911,21 +943,15 @@ The property is **immutable** — you cannot update it; you must delete and recr
 
 ### Hosted compute: repeated auth prompts from missing scopes
 
-The hosted compute provisioning flow requires **5 distinct GitHub token scopes**
-(`admin:org`, `admin:enterprise`, `manage_runners:org`, `read:enterprise`,
-`write:network_configurations`). If not collected upfront, each missing scope
-triggers a separate `gh auth refresh` device-code flow.
-
-**Fix:** Always consolidate auth at the start of Step 12a:
-```bash
-gh auth refresh -h github.com -s admin:org,admin:enterprise,manage_runners:org,read:enterprise,write:network_configurations
-```
+The required GitHub token scopes depend on whether the network configuration
+uses organization or enterprise scope. Ask for the scope first, then request
+only the matching scopes once at the start of Step 12a.
 
 ### Hosted compute: image and size IDs are GitHub-specific
 
-The hosted runners API uses **numeric image IDs** (e.g., `"2295"` = Ubuntu 24.04)
-and **GitHub-specific size IDs** (e.g., `"4-core"`, `"8-core"`), not Azure VM SKU
-names or Ubuntu version strings.
+Use the image ID returned by the hosted runners API; do not assume IDs are
+numeric or hardcode them. Machine-size IDs are GitHub-specific (for example
+`"4-core"` or `"8-core"`), not Azure VM SKU names.
 
 Always query available options first:
 ```bash
@@ -961,9 +987,9 @@ this time:
 - The Settings → Runners page shows "No runners configured" (ephemeral runners
   only register while executing)
 
-**Fix:** Set `minExecutions=1` to keep one runner always warm. This costs
-~$30–50/month on the Consumption plan but eliminates cold-start delays and
-ensures a runner is always visible in GitHub Settings.
+For ACA only, set `minExecutions=1` if a warm runner is worth the additional
+cost; `0` remains the scale-to-zero default. ACI and AKS do not use
+`minExecutions`.
 
 ### Windows CRLF corrupts `entrypoint.sh` (self-hosted only)
 

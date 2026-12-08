@@ -33,61 +33,101 @@ the natural thing to hand to Git-Ape. What stays imperative (and why):
 > environments/secrets. This deployment only provisions the runner compute.
 
 1. **Set `githubOwnerRepo`** in `parameters.json` (e.g. `Azure/git-ape`). Adjust
-   `runnerScope`, `location`, `maxRunners`, `minRunners` as needed. Defaults for
+   `runnerScope`, `location`, `maxRunners`, and `minRunners` as needed.
+   `enableRunner` must remain `false` for the first deployment. Defaults for
    `acrName` / `keyVaultName` are deterministic and globally unique.
 
-2. **Deploy the stack.** The *first* deploy runs on a public runner or locally,
-   because the private runner doesn't exist yet.
+2. **Deploy the infrastructure without the runner job.** The first deploy runs
+   on a public runner or locally, because the private runner doesn't exist yet.
+   With `enableRunner: false`, this stage creates the resource group, managed
+   identity, ACR, Key Vault, role assignments, and ACA environment, but does not
+   create a job that references a missing image or secret.
 
    Local:
    ```bash
    /azure-stack-deploy git-ape-runners
    ```
-   CI: merge a PR that adds `.azure/deployments/git-ape-runners/` — the
-   `git-ape-deploy.yml` workflow deploys it (keep `GIT_APE_RUNNER_LABEL` unset or
-   on `ubuntu-latest` for this first run).
-
-3. **Build & push the runner image** into the ACR the stack just created
-   (the stock `actions-runner` image lacks `az`/`gh`/`jq` and a registration
-   entrypoint — see `../../runners/Dockerfile`):
+   CI: before merging a PR that adds `.azure/deployments/git-ape-runners/`, set
+   the repository variable to `ubuntu-latest` so both bootstrap deployments run
+   on GitHub-hosted runners, even if an organization variable is set:
    ```bash
-   ACR=$(jq -r '.acrLoginServer.value' .azure/deployments/git-ape-runners/state.json 2>/dev/null || echo '<acr-name>.azurecr.io')
+   gh variable set GIT_APE_RUNNER_LABEL --repo <owner>/<repo> --body "ubuntu-latest"
+   ```
+   The `git-ape-deploy.yml` workflow deploys the merged artifact.
+
+3. **Build & push the runner image** into the ACR the stack just created.
+   Deployment outputs are persisted at `state.json.outputs` by Git-Ape. The
+   stock `actions-runner` image lacks `az`/`gh`/`jq` and a registration
+   entrypoint. From the repository root, point `RUNNER_TEMPLATES` at the
+   installed onboarding skill's `templates/runners` directory:
+   ```bash
+   RUNNER_TEMPLATES=".github/skills/git-ape-onboarding/templates/runners"
+   # If the skill is installed elsewhere, replace this with its absolute path.
+   ACR=$(jq -er '.outputs.acrLoginServer.value' .azure/deployments/git-ape-runners/state.json)
    az acr build --registry "${ACR%%.*}" --image git-ape-runner:latest \
-     --file ../../runners/Dockerfile ../../runners/ --no-logs
+     --file "$RUNNER_TEMPLATES/Dockerfile" "$RUNNER_TEMPLATES" --no-logs
    ```
 
-4. **Set the GitHub PAT into Key Vault** (never committed, never in ARM params).
-   Use a fine-grained PAT with Actions + Administration (Read & Write), or a
-   classic PAT with `repo` scope:
+4. **Seed the GitHub PAT into Key Vault** (never committed or passed as a
+   deployment parameter). The signed-in operator needs Key Vault data-plane
+   secret-write access, for example **Key Vault Secrets Officer** on this vault;
+   `Contributor` alone does not grant it. Ask an authorized administrator for
+   access if needed. Use a fine-grained PAT with Actions + Administration (Read & Write),
+   or a classic PAT with `repo` scope:
    ```bash
-   KV=$(jq -r '.keyVaultName.value' .azure/deployments/git-ape-runners/state.json)
-   az keyvault secret set --vault-name "$KV" --name github-pat --value "<PAT>" --output none
+   (
+     set -e
+     KV=$(jq -er '.outputs.keyVaultName.value' .azure/deployments/git-ape-runners/state.json)
+     umask 077
+     secret_file=$(mktemp)
+     trap 'rm -f "$secret_file"' EXIT
+     read -rsp "GitHub PAT: " GITHUB_PAT; echo
+     printf '%s' "$GITHUB_PAT" > "$secret_file"
+     unset GITHUB_PAT
+     az keyvault secret set --vault-name "$KV" --name github-pat --file "$secret_file" --output none
+   )
    ```
 
-5. **Point Git-Ape workflows at the runner:**
+5. **Enable and deploy the runner job.** Set `enableRunner` to `true` in
+   `parameters.json`, then redeploy locally or merge a PR containing the
+   parameter-file change. The job is now created only after both the image and
+   Key Vault secret exist. Git-Ape's deploy workflow detects changes to
+   `parameters.json` as well as `template.json`.
+
+6. **Point Git-Ape workflows at the deployed runner and verify it:**
    ```bash
    gh variable set GIT_APE_RUNNER_LABEL --repo <owner>/<repo> --body "git-ape-runner"
+   gh workflow run git-ape-verify.yml --repo <owner>/<repo>
    ```
+   With `minRunners: 0`, the runner appears only after a matching job is queued;
+   the verification run supplies that job. Confirm it runs successfully on the
+   private runner. If it stays queued, cancel that run and restore hosted
+   runners for subsequent runs with
+   `gh variable set GIT_APE_RUNNER_LABEL --repo <owner>/<repo> --body "ubuntu-latest"`.
    From here, every Git-Ape deploy — including re-deploys of *this* stack — runs
    on the private runner. That is Git-Ape deploying Git-Ape.
 
 ## Destroy
 
+Before destroying or disabling the runner, override `GIT_APE_RUNNER_LABEL` at
+repository scope so the workflow does not queue on the runner it is removing.
+This also overrides an organization-level runner label:
+
 ```bash
+gh variable set GIT_APE_RUNNER_LABEL --repo <owner>/<repo> --body "ubuntu-latest"
 /azure-stack-destroy git-ape-runners
 ```
 Runs `az stack sub delete --action-on-unmanage deleteAll` (removes RG, ACA job,
 environment, ACR, identity, role assignments, Key Vault in one call) and purges
-the soft-deleted Key Vault. Then clear the variable to fall back to hosted
-runners: `gh variable delete GIT_APE_RUNNER_LABEL`.
+the soft-deleted Key Vault.
 
 ## Notes
 
 - **Key Vault** uses RBAC authorization, soft-delete on, and purge protection
   **off** so the destroy flow can fully purge it between deploy/destroy cycles.
-- **`minRunners: 1`** keeps one runner warm and visible in GitHub (no cold-start
-  gap). Set `0` for true scale-to-zero.
-- The template validates with `az deployment sub validate` and deploys with
-  `az stack sub create` — identical to every other Git-Ape deployment.
+- **`minRunners: 0`** is the default for scale-to-zero. Set `1` if you prefer a
+  warm runner and can accept the additional cost.
+- Validate the template with `az deployment sub validate` before deploying it
+  with `az stack sub create`, as with other Git-Ape deployments.
 - ACI remains available as a raw template under `../../runners/aci/` for users
   who don't want the managed-stack flow.
