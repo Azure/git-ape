@@ -4,7 +4,8 @@
 
 .DESCRIPTION
     PowerShell port of deploy-stack.sh. Mirrors the logic of
-    .github/workflows/git-ape-deploy.exampleyml so local CLI / VS Code
+    .github/skills/git-ape-onboarding/templates/workflows/git-ape-deploy.yml
+    so local CLI / VS Code
     deployments produce identical state.json (schemaVersion 1.0).
 
 .PARAMETER DeploymentId

@@ -5,7 +5,7 @@
 .DESCRIPTION
     PowerShell parity for scaffold-repo.sh.
 
-    - Creates target_repo_root/.github/workflows/ if missing
+    - Creates target_repo_root/.github/workflows/ and .github/scripts/ if missing
     - Copies each template to its destination ONLY if destination does not exist
     - Prints "✓ Created" for new files, "⊝ Skipped" for collisions
     - Final line summarizes counts; lists skipped files at the end so the user
@@ -62,6 +62,7 @@ $mappings = @(
     @{ Src = 'workflows/git-ape-verify.yml';      Dst = '.github/workflows/git-ape-verify.yml' }
     @{ Src = 'workflows/git-ape-drift.md';        Dst = '.github/workflows/git-ape-drift.md' }
     @{ Src = 'workflows/git-ape-drift.lock.yml';  Dst = '.github/workflows/git-ape-drift.lock.yml' }
+    @{ Src = 'scripts/adr-manager.sh';            Dst = '.github/scripts/adr-manager.sh' }
     @{ Src = 'copilot-instructions.md';           Dst = '.github/copilot-instructions.md' }
 )
 
@@ -106,6 +107,9 @@ if ($skipped -gt 0) {
         switch -Regex ($path) {
             '^\.github/copilot-instructions\.md$' {
                 $srcRel = 'copilot-instructions.md'
+            }
+            '^\.github/scripts/adr-manager\.sh$' {
+                $srcRel = 'scripts/adr-manager.sh'
             }
             '^\.github/workflows/' {
                 $srcRel = "workflows/$([System.IO.Path]::GetFileName($path))"
