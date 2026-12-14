@@ -48,3 +48,8 @@
 | `/azure-policy-advisor` | Assesses templates against compliance frameworks and recommends policies. |
 | `/azure-resource-visualizer` | Generates Mermaid architecture diagrams from deployed resource groups. |
 | `/git-ape-onboarding` | Guided setup of OIDC, RBAC, GitHub environments, and secrets. |
+| `/azure-resource-availability` | Queries live Azure APIs for VM SKU restrictions, runtime/Kubernetes version support, API version compatibility, and quota before generating or deploying a template. |
+| `/azure-rest-api-reference` | Looks up ARM/REST property schemas, required fields, valid values, and latest stable API versions before a template is written or changed. No Azure connection required. |
+| `/azure-stack-deploy` | Deploys a prepared deployment artifact as a subscription-scoped Azure Deployment Stack (`az stack sub create --action-on-unmanage deleteAll`) and writes `state.json`, matching the CI deploy workflow. |
+| `/azure-stack-destroy` | Tears down a deployment by ID using its `state.json`: deletes the Deployment Stack and purges soft-deleted Key Vault / Cognitive Services. Refuses to run without `state.json`. |
+| `/git-ape-skills` | Searches core skills, community skills, and packs; installs a community skill or pack only when you explicitly ask (`search`, `plan`, `install`, `plan-pack`, `install-pack`). |

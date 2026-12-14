@@ -178,3 +178,12 @@ The --action-on-unmanage deleteAll flag removes every resource across all RGs, r
 ## Step 8: Idempotency
 
 If the stack is already gone, the workflow records already-destroyed and exits 0. Safe to re-run.
+
+## Step 9: Local parity with the stack skills
+
+The same lifecycle is available locally so results match the pipeline:
+
+- `/azure-stack-deploy <deployment-id>` creates or updates the subscription-scoped Deployment Stack and writes `state.json` (schemaVersion 1.0).
+- `/azure-stack-destroy <deployment-id>` reads `state.json`, deletes the stack, and purges soft-deleted Key Vault / Cognitive Services. It refuses to run without `state.json`.
+
+Reading the skills' `SKILL.md` files under `.github/skills/` is enough to follow along without an Azure subscription.
