@@ -32,6 +32,7 @@
 | **@azure-policy-advisor** | Assesses ARM templates against Azure Policy frameworks (CIS, NIST). Recommends policy assignments. |
 | **@azure-iac-exporter** | Exports existing Azure resources to ARM templates. Brings live infrastructure under IaC management. |
 | **@git-ape-onboarding** | Sets up OIDC, RBAC, GitHub environments, and secrets for CI/CD pipeline integration. |
+| **@azure-requirements-gatherer** | Gathers deployment requirements through guided questions, validates subscription access, and checks naming conflicts and existing resources. |
 
 ## Git-Ape Skills
 
@@ -48,3 +49,8 @@
 | `/azure-policy-advisor` | Assesses templates against compliance frameworks and recommends policies. |
 | `/azure-resource-visualizer` | Generates Mermaid architecture diagrams from deployed resource groups. |
 | `/git-ape-onboarding` | Guided setup of OIDC, RBAC, GitHub environments, and secrets. |
+| `/azure-resource-availability` | Queries live Azure APIs for VM SKU restrictions, runtime/Kubernetes version support, API version compatibility, and quota before generation or deployment. |
+| `/azure-rest-api-reference` | Looks up ARM/REST property schemas, required fields, valid values, and latest stable API versions before templates are written. No Azure connection required. |
+| `/azure-stack-deploy` | Creates a subscription-scope Azure Deployment Stack for a prepared deployment and writes `state.json`, matching the CI deploy workflow. |
+| `/azure-stack-destroy` | Tears down a deployment by ID using its `state.json` (deletes the stack, purges soft-deleted resources); refuses to run without `state.json`. |
+| `/git-ape-skills` | Searches core and community skills and packs; installs them only on explicit request. |
