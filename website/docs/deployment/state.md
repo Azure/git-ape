@@ -183,6 +183,12 @@ Contains runtime deployment state populated after `az deployment` or `az stack` 
   "runUrl": "https://github.com/org/repo/actions/runs/12345678",
   "stackId": "/subscriptions/00000000-.../providers/Microsoft.Resources/deploymentStacks/deploy-20260218-143022",
   "deployMethod": "stack",
+  "outputs": {
+    "functionAppUrl": {
+      "type": "string",
+      "value": "https://app-api-dev-eastus.azurewebsites.net"
+    }
+  },
   "managedResources": [
     {
       "id": "/subscriptions/.../resourceGroups/rg-api-dev-eastus/providers/Microsoft.KeyVault/vaults/kv-api-dev-eus",
@@ -219,6 +225,7 @@ Contains runtime deployment state populated after `az deployment` or `az stack` 
 | `schemaVersion` | `string` | State schema version. `"1.0"` is the current Deployment Stacks edition. Tools that consume `state.json` should branch on this when newer schemas ship. |
 | `stackId` | `string \| null` | Azure Deployment Stack resource ID. When present, destroy uses `az stack sub delete` for complete cleanup. |
 | `deployMethod` | `"stack" \| "subscription"` | Deployment method used. `stack` = Deployment Stacks (default); `subscription` = legacy `az deployment sub create`. |
+| `outputs` | `object` | ARM outputs keyed by output name, retaining each output's `type` and `value`. CI persists this in the repository, so expose only non-sensitive values from templates. |
 | `managedResources` | `array` | Flat list of all resources managed by this deployment, regardless of scope. Populated by walking deployment operations recursively. |
 | `managedResources[].id` | `string` | Full ARM resource ID. |
 | `managedResources[].type` | `string` | ARM resource type (e.g., `Microsoft.KeyVault/vaults`). |

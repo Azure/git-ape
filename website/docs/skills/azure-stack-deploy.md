@@ -138,6 +138,7 @@ After the script returns, your reply MUST mention:
   "resourceGroup": "rg-myapp-dev-eastus",
   "deployMethod": "stack",
   "stackId": "/subscriptions/<sub>/providers/Microsoft.Resources/deploymentStacks/deploy-20260506-001",
+  "outputs": {},
   "managedResources": [
     {
       "id": "/subscriptions/<sub>/resourceGroups/rg-myapp-dev-eastus/providers/Microsoft.KeyVault/vaults/kv-myapp-dev-eus",
@@ -152,6 +153,10 @@ After the script returns, your reply MUST mention:
   "externalReferences": []
 }
 ```
+
+`outputs` contains the ARM deployment outputs keyed by output name, retaining
+each output's `type` and `value`. Only expose non-sensitive values as template
+outputs because CI persists `state.json` in the repository.
 
 See [website/docs/deployment/state.md](../../../website/docs/deployment/state.md) for the full schema reference.
 

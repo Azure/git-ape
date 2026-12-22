@@ -211,7 +211,7 @@ fi
 
 if [[ "$DEPLOY_METHOD" == "stack" ]]; then
     STACK_ID=$(echo "$DEPLOY_OUTPUT" | jq -r '.id // empty')
-    OUTPUTS=$(echo "$DEPLOY_OUTPUT" | jq -r '.outputs // {}')
+    OUTPUTS=$(echo "$DEPLOY_OUTPUT" | jq -r '.outputs // .properties.outputs // {}')
 else
     OUTPUTS=$(echo "$DEPLOY_OUTPUT" | jq -r '.properties.outputs // {}')
 fi
@@ -249,6 +249,7 @@ jq -n \
     --arg stackId "$STACK_ID" \
     --argjson managedResources "$MANAGED_RESOURCES" \
     --argjson resourceGroups "$RESOURCE_GROUPS" \
+    --argjson outputs "$OUTPUTS" \
     '{
         schemaVersion: $schemaVersion,
         deploymentId: $deploymentId,
@@ -262,6 +263,7 @@ jq -n \
         resourceGroup: $resourceGroup,
         deployMethod: $deployMethod,
         stackId: (if $stackId == "" then null else $stackId end),
+        outputs: $outputs,
         managedResources: $managedResources,
         resourceGroups: $resourceGroups,
         subscriptions: [$subscription],
