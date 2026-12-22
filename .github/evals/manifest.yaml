@@ -34,6 +34,8 @@ skills:
     tier: expanded
   - name: azure-stack-destroy
     tier: expanded
+  - name: azure-landing-zone-discovery
+    tier: expanded
   - name: azure-policy-advisor
     tier: expanded
   - name: azure-cost-estimator
