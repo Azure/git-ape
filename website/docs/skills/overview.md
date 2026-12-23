@@ -46,6 +46,7 @@ Skills are focused capabilities invoked by agents at specific stages of the depl
 
 | Skill | Description | Invocable |
 |-------|-------------|:---------:|
+| [Adr Generator](./adr-generator) | Generate and manage Architecture Decision Records (ADRs) for deployments. Auto-creates ADRs after successful deployment, maintains an index, and amends records when deployments are updated or destroyed. | ✅ |
 | [Azure Stack Deploy](./azure-stack-deploy) | Run an Azure Deployment Stack create (subscription scope) for a prepared Git-Ape deployment artifact and write state.json (schemaVersion 1.0). Use locally so the result matches the CI deploy workflow. | ✅ |
 | [Azure Stack Destroy](./azure-stack-destroy) | Tear down a Git-Ape deployment by ID. Reads `state.json` under `.azure/deployments/<id>/` to delete the Azure Deployment Stack and purge soft-deleted Key Vault / Cognitive Services. Refuses to run without `state.json`. Use for any local CLI or VS Code Git-Ape teardown so the result matches the CI destroy workflow. | ✅ |
 | [Git Ape Skills](./git-ape-skills) | Search Git-Ape core skills, community skills, and named packs, or explicitly install community skills and packs from Azure/git-ape for this project or all your projects. USE FOR: find a skill, search capabilities, list community skills or packs, install a community skill or pack. DO NOT USE FOR: automatically installing search results, global plugin installation, or invoking skills not available in the current session. | ✅ |

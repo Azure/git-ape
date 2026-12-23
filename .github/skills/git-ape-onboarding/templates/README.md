@@ -17,7 +17,8 @@ extension installs.
 
 When `/git-ape-onboarding` runs in a user's own repository, the playbook
 resolves the skill's install directory and copies these template files into
-the user's `.github/workflows/` and `.github/copilot-instructions.md`.
+the user's `.github/workflows/`, `.github/scripts/`, and
+`.github/copilot-instructions.md`.
 
 ## Single source of truth
 
@@ -84,12 +85,13 @@ The skill scaffolds files **into the user's working copy only**:
 | `workflows/git-ape-verify.yml` | `.github/workflows/git-ape-verify.yml` | Manual verify OIDC + RBAC + workflow presence |
 | `workflows/git-ape-drift.md` | `.github/workflows/git-ape-drift.md` | Agentic drift workflow source (gh-aw) |
 | `workflows/git-ape-drift.lock.yml` | `.github/workflows/git-ape-drift.lock.yml` | Compiled drift workflow (runnable as-is) |
+| `scripts/adr-manager.sh` | `.github/scripts/adr-manager.sh` | Generate and update deployment ADRs |
 | `copilot-instructions.md` | `.github/copilot-instructions.md` | Git-Ape deployment standards |
 | `github-private/README.md` | `README.md` | Maintainer guide for the `.github-private` config repo |
 | `github-private/.github/copilot/managed-settings.json` | `.github/copilot/managed-settings.json` | Enterprise plugin standards (auto-installs the `git-ape` plugin) |
 | `github-private/agents/.gitkeep` | `agents/.gitkeep` | Placeholder for optional standalone custom agents |
 
-The first seven rows are scaffolded into a **user's deployment repo** by
+The first eight rows are scaffolded into a **user's deployment repo** by
 `scaffold-repo.{sh,ps1}`. The three `github-private/**` rows are scaffolded into a
 separate **`.github-private` enterprise config repo** by
 `scaffold-enterprise.{sh,ps1}` (the "Destination" column is relative to that

@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     PowerShell port of destroy-stack.sh. Mirrors the logic of
-    .github/workflows/git-ape-destroy.exampleyml so local destroys produce
-    identical state.json transitions.
+    .github/skills/git-ape-onboarding/templates/workflows/git-ape-destroy.yml
+    so local destroys produce identical state.json transitions.
 
 .PARAMETER DeploymentId
     Folder name under .azure/deployments/. Required.
